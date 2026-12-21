@@ -31,6 +31,25 @@ START → collect → select ─(공지마다 Send, 최대 4개 동시)→ repor
 
 선별은 LLM 없이 규칙으로, 작성·검수는 `gpt-4.1-mini`.
 
+### 그래프 그림
+`graph.py`의 컴파일된 그래프를 `get_graph().draw_mermaid_png()`로 그린 것이다. 점선은 조건부 엣지로, 고른 공지가 있으면 report로 나눠 보내고 0건이면 verify로 바로 간다.
+
+![LangGraph 그래프](images/graph.png)
+
+### 구조도
+```mermaid
+flowchart LR
+    NX[NEXON Open API<br/>공지, 이벤트, 캐시샵, 상세] --> C[collect<br/>지난 168시간 수집]
+    C --> S[select<br/>규칙 선별, 최대 5건]
+    S -->|Send, 공지마다 병렬, 최대 4개 동시| R[report<br/>카드 작성, 이미지 OCR]
+    S -->|고른 공지 0건| V
+    OA[OpenAI gpt-4.1-mini] -.-> R
+    OA -.-> V
+    R -->|reports 합치기| V[verify<br/>LLM-as-a-Judge, 반려는 제외]
+    V --> P[publish<br/>embed 작성, 기본은 미리보기]
+    P -->|send 옵션일 때만| DC[Discord 웹훅]
+```
+
 ## 4. 실행 방법
 ```powershell
 pip install -r requirements.txt
@@ -52,6 +71,21 @@ python graph.py --send   # 전체 실행 후 Discord로 발송
 - 1차(선별 최대 10건): 수집 37건 → 선별 10건 → 통과 9건 / 반려 1건 → embed 9개를 메시지 1통으로 발송
 - 2차(선별 최대 5건, 지금 코드): 수집 37건 → 선별 5건 → 통과 5건 / 반려 0건 → 메시지 1통으로 발송 (기록은 REPORT.md)
 - 개인 Discord 채널에 실제 발송해 표시를 확인했다.
+
+지금 코드로 발송한 화면(카드 5장, 카드마다 💡 한 줄):
+
+![현재 발행 화면](images/step4_current.png)
+
+### 개선 전후 비교
+발송 화면을 보고 고친 순서다. 설명은 그때 내가 적은 문장을 그대로 옮겼고, "바뀐 점"은 git 기록과 코드에서 확인한 것만 적었다. 커밋이 4개뿐이라 1~3단계 사이의 수정은 첫 커밋(`85d240e`) 전에 이뤄졌고, 단계마다 커밋이 따로 있지는 않다.
+
+| 단계 | 화면 | 내 설명 | 바뀐 점 (git·코드 근거) |
+|---|---|---|---|
+| 0. 처음 | ![0단계](images/step0_initial.png) | 문제점 글이 너무많아서 보기 힘듦. 5개를 초과함. | 1차 실행은 선별 최대 10건이었다(위 실행 결과). 화면에 9건이 긴 문단으로 나온다. |
+| 1. 이미지 추가 | ![1단계](images/step1_images.png) | 이미지를 넣어서 보기 쉽게 했지만 주제가 겹쳐서 같은 장르의 이벤트가 2칸을 차지함 | 첫 커밋 `85d240e`에 `MAX_PICKS = 5`와 embed 이미지(`thumbnail_url`, 없으면 안내사항 배너 `BANNER_URL`)가 들어 있다. |
+| 2. 검수·예외 처리 | ![2단계](images/step2_verify.png) | 요약 품질 및 자동 검수·예외 처리가 없어서 추가함. | `85d240e`에 verify 노드(LLM-as-a-Judge)가 있다. `2685780`에서 봇 이름을 "메이플 주간 소식"으로 지정했다(`username: BOT_NAME`). |
+| 3. 4건으로 줄어듦 | ![3단계](images/step3_four_items.png) | 소식이 4건이 되고 내용이 빠짐. | 이 화면에는 💡 한 줄이 보인다. 💡(`insight`)는 `f2df84e`에 커밋됐다. |
+| 4. 현재 | ![4단계](images/step4_current.png) | 현재임. | `f2df84e`: 이벤트를 분야별로 나눠 대표 1개씩 고르고 남는 칸은 골드리치 비밀금고로 채움, 작성 실패는 실행을 멈추지 않고 error를 담아 넘김, 작성·검수 실패 카드는 반려. |
 
 ## 5. 구조를 고른 이유, 측정, 견고성
 ### 왜 이 구조인가
