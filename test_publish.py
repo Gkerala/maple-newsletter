@@ -18,6 +18,7 @@ for p in payloads:
     assert sum(publish_node._size(e) for e in p["embeds"]) <= 6000
     assert all(len(e["title"]) <= 256 for e in p["embeds"])
     assert p["allowed_mentions"] == {"parse": []}
+    assert p["username"] == "메이플 주간 소식"
 # 출처 표기와 머리말은 첫 메시지에만
 assert ATTRIBUTION in payloads[0]["content"] and "content" not in payloads[1]
 assert "25건" in payloads[0]["content"]

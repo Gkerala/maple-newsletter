@@ -11,6 +11,7 @@ WEBHOOK_PREFIX = "https://discord.com/api/webhooks/"
 MAX_EMBEDS = 10        # Discord: 메시지당 embed 10개
 MAX_CHARS = 5800       # Discord: 메시지당 embed 글자 합 6000 (여유 200)
 ATTRIBUTION = "Data based on NEXON Open API · 정확한 내용은 홈페이지 공지에서 최종 확인하세요"
+BOT_NAME = "메이플 주간 소식"
 BANNER_URL = "https://raw.githubusercontent.com/Gkerala/maple-newsletter/main/images/notice_banner.png"
 LABEL = {"notice": ("🎁 선물·보상", 0xF1C40F), "event": ("🎉 이벤트", 0x2ECC71), "cashshop": ("🛒 캐시샵", 0x9B59B6)}
 
@@ -57,7 +58,7 @@ def build_payloads(verified: list[dict], today: str) -> list[dict]:
         f"이번 주 챙길 소식 {len(verified)}건" if verified else "이번 주에는 새로 챙길 소식이 없습니다.")
     head += f"\n-# {ATTRIBUTION}"
     # 외부 공지 텍스트가 @everyone 같은 멘션을 울리지 않게 막는다
-    no_ping = {"allowed_mentions": {"parse": []}}
+    no_ping = {"username": BOT_NAME, "allowed_mentions": {"parse": []}}
     if not chunks:
         return [{"content": head, **no_ping}]
     return [{**({"content": head} if i == 0 else {}), "embeds": c, **no_ping} for i, c in enumerate(chunks)]

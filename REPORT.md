@@ -90,7 +90,7 @@ flowchart LR
 
 ## 5. 실행 기록
 ### 발행 화면
-<!-- Discord 캡처 직접 추가: images/discord.png -->
+![Discord 발행 화면 (봇 이름: 메이플 주간 소식)](images/discord.png)
 
 ### 검수 결과
 2026-12-21 실행: 수집 37건 → 선별 5건 → **통과 5건 / 반려 0건**.
