@@ -1,42 +1,57 @@
-"""select 노드 검사: LLM 호출은 가짜로 바꾼다. 실행: python test_select.py"""
-import select_node
-from select_node import Decision
+"""select 규칙 검사 (API·LLM 호출 없음). 실행: python -X utf8 test_select.py"""
+from select_node import select
 
-notices = (
-    [{"notice_id": f"g{i}", "category": "notice", "title": "선물"} for i in range(2)]
-    + [{"notice_id": f"c{i}", "category": "cashshop", "title": "캐시"} for i in range(2)]
-    + [{"notice_id": f"e{i}", "category": "event", "title": "이벤트"} for i in range(4)]
-)
 
-# 1) 선물 공지는 항상 맨 앞, LLM 몫은 남은 3자리. 없는 id·중복은 버리고, 이벤트가 캐시샵보다 앞,
-#    k를 넘게 고르면 자리 초과로 탈락, 응답에 빠진 후보도 탈락으로 기록
-asked = {}
-def fake_llm(candidates, k):
-    asked["k"], asked["n"] = k, len(candidates)
-    D = Decision
-    return [D(notice_id="c0", pick=True, reason="r"), D(notice_id="e3", pick=True, reason="r"),
-            D(notice_id="없는id", pick=True, reason="r"), D(notice_id="e3", pick=True, reason="dup"),
-            D(notice_id="e1", pick=True, reason="r"), D(notice_id="e0", pick=True, reason="r"),
-            D(notice_id="c1", pick=False, reason="캐시샵 후순위")]
-select_node._ask_llm = fake_llm
-out = select_node.select({"notices": notices})
-got = [n["notice_id"] for n in out["selected"]]
-log = {r["notice_id"]: r for r in out["select_log"]}
-assert asked == {"k": 3, "n": 6}, asked
-assert got == ["g0", "g1", "e3", "e1", "c0"], got
-assert len(out["select_log"]) == len(notices), out["select_log"]
-assert not log["e0"]["picked"] and "자리 초과" in log["e0"]["reason"], log["e0"]
-assert log["c1"]["reason"] == "캐시샵 후순위", log["c1"]
-assert not log["e2"]["picked"] and log["e2"]["reason"] == "LLM 응답에 빠짐", log["e2"]
-assert sum(r["picked"] for r in out["select_log"]) == len(got)
+def ev(i, title, end="2027-01-31"):
+    return {"notice_id": i, "category": "event", "title": title,
+            "date_event_start": "2026-12-18", "date_event_end": end}
 
-# 2) 선물 공지가 5건 이상이면 LLM을 부르지 않고, 넘친 것과 나머지는 자리 초과로 기록
-def boom(*_):
-    raise AssertionError("LLM 호출하면 안 됨")
-select_node._ask_llm = boom
-many = [{"notice_id": f"g{i}", "category": "notice"} for i in range(6)] + notices[2:]
-out = select_node.select({"notices": many})
-assert len(out["selected"]) == 5
-assert len(out["select_log"]) == len(many) and sum(r["picked"] for r in out["select_log"]) == 5
 
+EVENTS = [
+    ev("a1", "하이퍼 버닝 MAX 이벤트"),
+    ev("a2", "챌린저스 월드 시즌 5"),
+    ev("c1", "화이트 아르크스 출석 이벤트", "2027-01-10"),
+    ev("c2", "사막의 함박눈 접속 이벤트", "2027-02-10"),
+    ev("d1", "MEKA 출격! 협동 이벤트", "2027-02-01"),
+    ev("d2", "긴급 구조 신호 사냥 이벤트", "2027-01-20"),
+    ev("e1", "시즌 보스 힐데 격파 이벤트"),
+    ev("f1", "교역 주화 상점"),
+    ev("g1", "닉네임 익스프레스"),
+    ev("g2", "골드리치의 비밀금고"),
+]
+SHOP = [{"notice_id": "s1", "category": "cashshop", "title": "캐시 아이템", "date_sale_end": "2027-01-05"}]
+
+
+def ids(out):
+    return [n["notice_id"] for n in out["selected"]]
+
+
+# 선물 공지 1건: 선물 > A+B(시즌 우선) > C 합본 > D(곧 끝나는 것) > E
+gift = [{"notice_id": "g0", "category": "notice", "title": "보상 지급 안내"}]
+notices = gift + EVENTS + SHOP
+out = select({"notices": notices})
+assert ids(out) == ["g0", "a2", "c1+c2", "d2", "e1"], ids(out)
+c = out["selected"][2]
+assert [p["notice_id"] for p in c["parts"]] == ["c1", "c2"]
+assert (c["date_event_start"], c["date_event_end"]) == ("2026-12-18", "2027-02-10")
+reason = {r["notice_id"]: r for r in out["select_log"]}
+assert len(out["select_log"]) == len(notices)  # 원본마다 기록 1줄
+assert not reason["f1"]["picked"] and "제외" in reason["f1"]["reason"]
+assert not reason["g1"]["picked"] and "제외" in reason["g1"]["reason"]
+assert "대표 1개" in reason["a1"]["reason"] and "대표 1개" in reason["d1"]["reason"]
+assert "자리 초과" in reason["g2"]["reason"] and "자리 초과" in reason["s1"]["reason"]
+
+# 선물 공지 없음: 남은 자리는 골드리치 먼저
+out = select({"notices": EVENTS + SHOP})
+assert ids(out) == ["a2", "c1+c2", "d2", "e1", "g2"], ids(out)
+
+# 이벤트가 적으면 골드리치 다음 캐시샵
+out = select({"notices": [EVENTS[1], EVENTS[9]] + SHOP})
+assert ids(out) == ["a2", "g2", "s1"], ids(out)
+
+# 선물 공지 6건: 5건만, 나머지는 자리 초과
+gifts = [{"notice_id": f"g{i}", "category": "notice", "title": f"선물 {i}"} for i in range(6)]
+out = select({"notices": gifts + EVENTS})
+assert ids(out) == [f"g{i}" for i in range(5)], ids(out)
+assert "자리 초과" in {r["notice_id"]: r for r in out["select_log"]}["g5"]["reason"]
 print("ok")

@@ -53,3 +53,7 @@ except RuntimeError:
 os.environ["DISCORD_WEBHOOK_URL"] = "https://discord.com/api/webhooks/1/abc"
 assert publish({"verified": [fake(i) for i in range(12)]}) == {"published": len(calls)} and len(calls) >= 2
 print("ok")
+
+# 인사이트가 있으면 💡 줄, 없으면 생략
+assert "💡 이번 주 안에" in build_payloads([{**fake(0), "insight": "이번 주 안에"}], "d")[0]["embeds"][0]["description"]
+assert "💡" not in build_payloads([fake(0)], "d")[0]["embeds"][0]["description"]

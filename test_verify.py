@@ -26,4 +26,13 @@ assert out["rejected"][0]["problems"] == ["invented: 12/31까지 (원문: 없음
 assert "problems" not in out["verified"][0]
 assert reports == before
 assert verify({"reports": []}) == {"verified": [], "rejected": []}
+# 작성 실패본과 검수 호출 실패는 예외 없이 반려로 간다
+def boom(r):
+    raise RuntimeError("timeout")
+verify_node._judge = boom
+out = verify({"reports": [{"rank": 0, "name": "a", "error": "RuntimeError('x')"},
+                          {"rank": 1, "name": "b", "summary": "", "period": "", "text": ""}]})
+assert out["verified"] == []
+assert out["rejected"][0]["problems"] == ["작성 실패: RuntimeError('x')"]
+assert out["rejected"][1]["problems"][0].startswith("검수 실패: RuntimeError")
 print("ok")

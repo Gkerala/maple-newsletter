@@ -32,7 +32,8 @@ def to_embed(r: dict) -> dict:
         "author": {"name": label},
         "title": r["name"][:256],
         "url": r["url"],
-        "description": f"**기간** {_period(r)}\n{r['summary']}"[:1000],
+        "description": (f"**기간** {_period(r)}\n{r['summary']}"
+                        + (f"\n💡 {r['insight']}" if r.get("insight") else ""))[:1000],
         "color": color,
         # 이벤트·캐시샵은 공지 썸네일, 선물 공지는 썸네일이 없어서 안내사항 배너
         "image": {"url": r.get("thumbnail_url") or BANNER_URL},

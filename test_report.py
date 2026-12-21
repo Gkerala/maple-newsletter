@@ -14,14 +14,14 @@ report_node._read_images = lambda urls: ocr_calls.append(urls) or "기간: 12/18
 seen = {}
 def fake_llm(notice, text):
     seen[notice["notice_id"]] = text
-    return report_node.Report(name="h", period="p", summary="s")
+    return report_node.Report(name="h", period="p", summary="s", insight="i")
 report_node._ask_llm = fake_llm
 
 # 1) 선물 공지는 collect가 붙인 본문을 그대로 쓰고 상세 API·이미지 읽기를 부르지 않는다
 gift = {"notice_id": "g1", "category": "notice", "title": "선물", "text": "수령 기간 ..."}
 out = report_node.report_one({"notice": gift, "rank": 0})["reports"]
 assert fetched == [] and ocr_calls == [] and seen["g1"] == "수령 기간 ...", (fetched, seen)
-assert out == [{**gift, "rank": 0, "name": "h", "period": "p", "summary": "s"}], out
+assert out == [{**gift, "rank": 0, "name": "h", "period": "p", "summary": "s", "insight": "i"}], out
 
 # 2) 이벤트는 본문+이미지를 가져오고, 긴 본문은 MAX_TEXT로 자른다. 순위(rank)는 그대로 전달
 ev = {"notice_id": "e1", "category": "event", "title": "이벤트"}
@@ -53,3 +53,11 @@ assert report_node._slices("https://evil.example.com/x.png") == []
 assert real_read_images([]) == ""  # 읽을 이미지가 없으면 LLM을 부르지 않는다
 
 print("ok")
+
+# 상세·LLM 호출이 실패해도 예외 대신 error 표시가 붙은 카드가 나온다 (verify가 반려로 처리)
+def fail(*a):
+    raise TimeoutError("api")
+report_node.fetch_detail_full = fail
+r = report_node.report_one({"notice": ev, "rank": 2})["reports"][0]
+assert r["rank"] == 2 and "TimeoutError" in r["error"] and r["name"] == ev["title"]
+print("ok: 실패 폴백")

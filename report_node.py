@@ -34,6 +34,7 @@ PROMPT = """너는 메이플스토리 주간 뉴스레터 기자다. 아래 공�
 - name: 카드 이름. 25자 이내. 공지 제목에서 [ ]·날짜·'안내' 같은 군더더기를 뺀 이름.
 - period: 기간. 원문에 있는 수령·진행·판매 기간을 'YYYY.MM.DD ~ YYYY.MM.DD' 꼴로. 없으면 빈 문자열.
 - summary: 1~2줄, 80자 이내 개조식(명사형 종결). 무엇을 하면 무엇을 받는지, 핵심 보상만.
+- insight: 독자에게 어떤 의미인지 한 줄, 40자 이내. 원문 근거로만 (예: 수령 기간이 짧아 이번 주 안에 받아야 함 / 기간이 길어 급하지 않음 / 접속만 하면 받는 보상).
 원문에 없는 날짜·수치·아이템은 절대 만들지 않는다. 모르면 쓰지 않는다.
 
 분류: {category}
@@ -46,6 +47,7 @@ class Report(BaseModel):
     name: str
     period: str
     summary: str
+    insight: str
 
 
 def _ask_llm(notice: dict, text: str) -> Report:
@@ -97,14 +99,25 @@ def _read_images(urls: list[str]) -> str:
 def report_one(state: dict) -> dict:
     """Send 대상 노드. {"notice": 공지, "rank": 순위} → {"reports": [작성본 1건]}."""
     n = state["notice"]
+    try:
+        return {"reports": [_write(n, state["rank"])]}
+    except Exception as e:  # API·LLM 실패 한 건이 실행 전체를 멈추지 않게, verify가 반려로 넘긴다
+        return {"reports": [{**n, "rank": state["rank"], "name": n["title"], "error": repr(e)[:200]}]}
+
+
+def _write(n: dict, rank: int) -> dict:
     text = n.get("text")
     if not text:  # 선물 공지는 collect가 붙인 글(표)로 충분, 나머지는 이미지까지 읽는다
-        text, images = fetch_detail_full(n["category"], n["notice_id"])
-        if ocr := _read_images(images):
-            text += "\n[이미지 내용]\n" + ocr
+        texts = []
+        for p in n.get("parts") or [n]:  # parts = select가 한 카드로 묶은 공지들
+            t, images = fetch_detail_full(p["category"], p["notice_id"])
+            if ocr := _read_images(images):
+                t += "\n[이미지 내용]\n" + ocr
+            texts.append(f"[{p['title']}]\n{t}" if "parts" in n else t)
+        text = "\n\n".join(texts)
     text = text[:MAX_TEXT]
     r = _ask_llm(n, text)
-    return {"reports": [{**n, "text": text, "rank": state["rank"], **r.model_dump()}]}
+    return {**n, "text": text, "rank": rank, **r.model_dump()}
 
 
 def run_reports(selected: list[dict]) -> list[dict]:
@@ -125,4 +138,4 @@ if __name__ == "__main__":
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("OPENAI_API_KEY가 비어 있습니다 (.env 확인)")
     for r in run_reports(select(collect({}))["selected"]):
-        print(f"\n[{r['category']}] {r['name']} | {r['period']}\n  {r['summary']}")
+        print(f"\n[{r['category']}] {r['name']} | {r['period']}\n  {r['summary']}\n  💡 {r['insight']}")
